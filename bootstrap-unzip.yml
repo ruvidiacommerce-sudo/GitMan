@@ -1,0 +1,64 @@
+name: Bootstrap - Unzip Project
+
+# This workflow exists only to solve one problem: getting a whole multi-file,
+# multi-folder Android project into a GitHub repo from a phone, where you
+# generally can't drag-and-drop a folder the way you can on a desktop
+# browser. Instead: upload ONE zip file (trivial from any device), run this
+# workflow once, and it unzips that file for you *inside GitHub's own Linux
+# runner* — no local computer involved at any point — then commits the
+# result. After that, this workflow has done its job and can be ignored (or
+# deleted).
+#
+# Setup, done entirely from a phone browser on github.com:
+#   1. Create a new (empty) repository.
+#   2. "Add file" -> "Create new file" -> name it exactly
+#      .github/workflows/bootstrap-unzip.yml -> paste this file's contents -> commit.
+#   3. "Add file" -> "Upload files" -> upload project.zip (the zip you downloaded) -> commit.
+#   4. Go to the "Actions" tab -> "Bootstrap - Unzip Project" -> "Run workflow".
+#   5. When it finishes, your repo has the full project, including the real
+#      build workflow (.github/workflows/build-apk.yml), which you can now
+#      also run from the Actions tab to get your APK.
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: 'Path (in the repo) of the zip file to extract'
+        default: 'project.zip'
+        required: true
+      delete_zip_after:
+        description: 'Delete the zip file after extracting it'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Confirm the zip exists
+        run: |
+          if [ ! -f "${{ github.event.inputs.zip_path }}" ]; then
+            echo "::error::Couldn't find '${{ github.event.inputs.zip_path }}' in the repo. Upload it first, or fix the 'zip_path' input above."
+            exit 1
+          fi
+
+      - name: Extract project files
+        run: unzip -o "${{ github.event.inputs.zip_path }}" -d .
+
+      - name: Remove the zip
+        if: ${{ github.event.inputs.delete_zip_after == 'true' }}
+        run: rm -f "${{ github.event.inputs.zip_path }}"
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Bootstrap: extract project from ${{ github.event.inputs.zip_path }}" || echo "Nothing to commit."
+          git push
